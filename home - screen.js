@@ -1,4 +1,3 @@
-
 let woodBackground;
 
 function setup() {
@@ -9,6 +8,7 @@ function setup() {
 function draw() {
   image(woodBackground, 0, 0);
   homeButton();
+  Menu();
 }
 
 function homeButton() {
@@ -22,6 +22,18 @@ function homeButton() {
   fill(startCl2);
   text("Start", 285, 252);
 }
+function Menu() {
+  let menuCl1 = color('#87AFC7'); 
+  let menuCl2 = color('#151B54'); 
+  fill(255);
+  stroke(0);
+  fill(menuCl1);
+  ellipse(60, 35, 100, 50);
+  textSize(25);
+  fill(menuCl2);
+  text("Menu", 30, 43);
+}
+
 
 function makeWood() {
   const wood = createGraphics(width, height);
