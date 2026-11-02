@@ -29,10 +29,10 @@ function MenuBT() {
   fill(255);
   stroke(0);
   fill(menuCl1);
-  ellipse(60, 35, 100, 50);
+  rect(15, 15, 120, 50,10);
   textSize(25);
   fill(menuCl2);
-  text("Menu", 30, 43);
+  text("Menu", 40, 48);
 }
 function levelsBT() {
   let menuCl1 = color('#87AFC7'); 
