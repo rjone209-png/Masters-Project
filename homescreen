@@ -1,0 +1,186 @@
+let woodBackground;
+let screen = "home";
+let difficulty = "";
+let exercise = "";
+
+function setup() {
+  createCanvas(640, 480);
+  woodBackground = makeWood();
+}
+
+function draw() {
+  image(woodBackground, 0, 0);
+
+  if (screen === "home") {
+    fill("#004225");
+    noStroke();
+    textAlign(CENTER, CENTER);
+    textSize(36);
+    text("Exercise Game", 320, 120);
+
+    homeButton();
+  }
+
+  if (screen === "difficulty") {
+    menuButton("Home", 20, 20, 100, 45);
+
+    fill("#004225");
+    noStroke();
+    textAlign(CENTER, CENTER);
+    textSize(32);
+    text("Choose a Difficulty", 320, 110);
+
+    menuButton("Easy", 220, 170, 200, 60);
+    menuButton("Medium", 220, 250, 200, 60);
+    menuButton("Hard", 220, 330, 200, 60);
+  }
+
+  if (screen === "exercises") {
+    menuButton("Home", 20, 20, 100, 45);
+    menuButton("Back", 520, 20, 100, 45);
+
+    fill("#004225");
+    noStroke();
+    textAlign(CENTER, CENTER);
+    textSize(30);
+    text(difficulty + " Exercises", 320, 110);
+
+    menuButton("Tracing", 220, 160, 200, 60);
+    menuButton("Pinching", 220, 240, 200, 60);
+    menuButton("Tapping", 220, 320, 200, 60);
+
+    if (exercise !== "") {
+      fill("#004225");
+      noStroke();
+      textSize(22);
+      text("You selected: " + exercise, 320, 430);
+    }
+  }
+}
+
+function homeButton() {
+  fill("#08A04B");
+  stroke(0);
+  strokeWeight(2);
+  ellipse(320, 240, 180, 100);
+
+  textAlign(CENTER, CENTER);
+  textSize(32);
+  fill("#004225");
+  noStroke();
+  text("Start", 320, 240);
+}
+
+function menuButton(label, x, y, w, h) {
+  fill("#08A04B");
+  stroke(0);
+  strokeWeight(2);
+  rect(x, y, w, h, 15);
+
+  fill("#004225");
+  noStroke();
+  textSize(24);
+  textAlign(CENTER, CENTER);
+  text(label, x + w / 2, y + h / 2);
+}
+
+function insideButton(x, y, w, h) {
+  return mouseX >= x &&
+         mouseX <= x + w &&
+         mouseY >= y &&
+         mouseY <= y + h;
+}
+
+function mousePressed() {
+  if (screen === "home") {
+    // Check whether the click is inside the Start ellipse.
+    let x = (mouseX - 320) / 90;
+    let y = (mouseY - 240) / 50;
+
+    if (x * x + y * y <= 1) {
+      screen = "difficulty";
+    }
+  }
+
+  else if (screen === "difficulty") {
+    if (insideButton(20, 20, 100, 45)) {
+      screen = "home";
+    }
+
+    else if (insideButton(220, 170, 200, 60)) {
+      difficulty = "Easy";
+      exercise = "";
+      screen = "exercises";
+    }
+
+    else if (insideButton(220, 250, 200, 60)) {
+      difficulty = "Medium";
+      exercise = "";
+      screen = "exercises";
+    }
+
+    else if (insideButton(220, 330, 200, 60)) {
+      difficulty = "Hard";
+      exercise = "";
+      screen = "exercises";
+    }
+  }
+
+  else if (screen === "exercises") {
+    if (insideButton(20, 20, 100, 45)) {
+      screen = "home";
+      exercise = "";
+    }
+
+    else if (insideButton(520, 20, 100, 45)) {
+      screen = "difficulty";
+      exercise = "";
+    }
+
+    else if (insideButton(220, 160, 200, 60)) {
+      exercise = "Tracing";
+    }
+
+    else if (insideButton(220, 240, 200, 60)) {
+      exercise = "Pinching";
+    }
+
+    else if (insideButton(220, 320, 200, 60)) {
+      exercise = "Tapping";
+    }
+  }
+}
+
+function makeWood() {
+  const wood = createGraphics(width, height);
+
+  for (let y = 0; y < height; y += 80) {
+    wood.noStroke();
+    wood.fill(y % 160 === 0 ? "#b77b49" : "#a76b3c");
+    wood.rect(0, y, width, 80);
+
+    wood.noFill();
+    wood.stroke(105, 57, 25, 85);
+    wood.strokeWeight(1);
+
+    for (let grainY = 10; grainY < 80; grainY += 10) {
+      wood.beginShape();
+
+      for (let x = 0; x <= width; x += 10) {
+        const wave = sin(x * 0.02 + grainY + y) * 3;
+        wood.vertex(x, y + grainY + wave);
+      }
+
+      wood.endShape();
+    }
+
+    wood.ellipse(140 + (y % 160), y + 40, 46, 12);
+    wood.ellipse(140 + (y % 160), y + 40, 26, 6);
+
+    wood.stroke("#6e4225");
+    wood.strokeWeight(3);
+    wood.line(0, y, width, y);
+  }
+
+  return wood;
+}
