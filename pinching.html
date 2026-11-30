@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pinching — Exercise Game</title>
+  <!-- Run with VS Code Live Preview. Keep all FOUR HTML files in this folder. -->
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+      background: #382518; font-family: Arial, sans-serif; }
+    #game { position: relative; width: min(640px, 100vw); aspect-ratio: 4 / 3; }
+    canvas { display: block; width: 100% !important; height: 100% !important; }
+    noscript { color: #fff2d0; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/p5@1.10.0/lib/p5.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/p5@1.10.0/lib/addons/p5.sound.min.js"></script>
+</head>
+<body>
+  <main id="game" aria-label="Pinching exercise"></main>
+  <noscript>Enable JavaScript to play Exercise Game.</noscript>
+  <!-- This page contains its own JavaScript. No separate .js files are needed. -->
+  <script>
+// TARGETS AND TIMES FOR THIS EXERCISE. 1000 ms = 1 second.
+const EXERCISE_NAME = "Pinching";
+const LEVEL_SETTINGS = {
+  "Easy": {
+    "targetScore": 100,
+    "durationMs": 120000
+  },
+  "Medium": {
+    "targetScore": 125,
+    "durationMs": 90000
+  },
+  "Hard": {
+    "targetScore": 150,
+    "durationMs": 60000
+  }
+};
+
+// This file becomes an inline script in ONE exercise's HTML page.
+// EXERCISE_NAME, LEVEL_SETTINGS, and activeGame are set by the page builder.
+const GAME_HUD_HEIGHT = 70;
+let woodBackground;
+let screen = "ready";
+let difficulty = "Easy";
+let exercise = EXERCISE_NAME;
+let roundSettings;
+let roundStartedAt = 0;
+let roundEndedAt = null;
+let previousFrameAt = 0;
+let roundWon = false;
+let pointer = { x: -1000, y: -1000, active: false };
+const activeTouches = new Map();
+
+function setup() {
+  const canvas = createCanvas(640, 480);
+  canvas.parent("game");
+  textFont("Arial");
+  textAlign(CENTER, CENTER);
+  woodBackground = makeWood();
+
+  const requested = new URLSearchParams(window.location.search).get("difficulty");
+  if (Object.prototype.hasOwnProperty.call(LEVEL_SETTINGS, requested)) {
+    difficulty = requested;
+  }
+  roundSettings = LEVEL_SETTINGS[difficulty];
+  initInput(canvas);
+  window.addEventListener("pagehide", clearInput);
+}
+
+function draw() {
+  image(woodBackground, 0, 0);
+  if (screen === "ready") {
+    drawReadyScreen();
+    return;
+  }
+
+  const now = millis();
+  if (screen === "playing") updateRound(now);
+  if (screen === "playing") activeGame.draw();
+  drawGameHUD(now);
+  if (screen === "result") drawResultScreen();
+}
+
+function drawReadyScreen() {
+  const titles = { Tracing: "TRACING", Pinching: "PINCH BLAST", Tapping: "FOOD TAPPING" };
+  const rules = {
+    Tracing: ["Follow the moving sword with your pointer.", "Slice fruit to earn 1 point each."],
+    Pinching: ["Use TWO fingers to pinch fruit.", "Fruit: +5 points. Bomb: -5 points."],
+    Tapping: ["Shrimp: 3 taps for 3 points.", "Golden fish: 1 tap for 2 points."]
+  };
+  push();
+  menuButton("Home", 20, 20, 100, 45, 20);
+  noStroke();
+  fill("#004225");
+  textAlign(CENTER, CENTER);
+  textSize(36);
+  text(titles[exercise], 320, 110);
+  textSize(20);
+  text(rules[exercise][0], 320, 183);
+  text(rules[exercise][1], 320, 218);
+  textSize(19);
+  text(difficulty + ": " + roundSettings.targetScore + " points in " +
+    roundSettings.durationMs / 1000 + " seconds", 320, 280);
+  menuButton("Start", 220, 330, 200, 60);
+  pop();
+}
+
+// The timer starts on this page's Start button, not during navigation.
+function startExercise() {
+  roundSettings = LEVEL_SETTINGS[difficulty];
+  roundStartedAt = millis();
+  previousFrameAt = roundStartedAt;
+  roundEndedAt = null;
+  roundWon = false;
+  clearInput();
+  if (typeof activeGame.unlockAudio === "function") activeGame.unlockAudio();
+  activeGame.start(roundSettings, roundStartedAt);
+  screen = "playing";
+}
+
+function goHome() {
+  clearInput();
+  window.location.assign("index.html");
+}
+
+function goToExercises() {
+  clearInput();
+  window.location.assign("index.html?menu=exercises&difficulty=" + encodeURIComponent(difficulty));
+}
+
+function handlePress(x, y) {
+  if (screen === "ready") {
+    if (insideButton(x, y, 20, 20, 100, 45)) goHome();
+    else if (insideButton(x, y, 220, 330, 200, 60)) startExercise();
+  } else if (screen === "playing") {
+    if (insideButton(x, y, 272, 7, 96, 31)) {
+      goHome();
+      return;
+    }
+    const now = millis();
+    if (now - roundStartedAt >= roundSettings.durationMs) {
+      finishRound(false, roundStartedAt + roundSettings.durationMs);
+      return;
+    }
+    if (exercise === "Tapping") {
+      activeGame.tap(x, y, now);
+      if (activeGame.getScore() >= roundSettings.targetScore) finishRound(true, now);
+    }
+  } else if (screen === "result") {
+    if (insideButton(x, y, 220, 278, 200, 48)) startExercise();
+    else if (insideButton(x, y, 220, 341, 200, 48)) goToExercises();
+    else if (insideButton(x, y, 270, 423, 100, 38)) goHome();
+  }
+}
+
+
+// SHARED TIMER, RESULT SCREEN, AND POINTER HELPERS.
+function menuButton(label, x, y, w, h, fontSize = 24) {
+  push();
+  fill("#08A04B");
+  stroke(0);
+  strokeWeight(2);
+  rect(x, y, w, h, 15);
+  fill("#004225");
+  noStroke();
+  textSize(fontSize);
+  textAlign(CENTER, CENTER);
+  text(label, x + w / 2, y + h / 2);
+  pop();
+}
+
+function insideButton(px, py, x, y, w, h) {
+  return px >= x && px <= x + w && py >= y && py <= y + h;
+}
+
+function updateRound(now) {
+  // Check the deadline BEFORE input can award any more points.
+  if (now - roundStartedAt >= roundSettings.durationMs) {
+    finishRound(false, roundStartedAt + roundSettings.durationMs);
+    return;
+  }
+
+  const dt = Math.max(0, now - previousFrameAt);
+  previousFrameAt = now;
+
+  if (exercise === "Tracing") {
+    activeGame.update(now, dt, pointer);
+  } else if (exercise === "Pinching") {
+    activeGame.update(now, dt, Array.from(activeTouches.values()));
+  } else {
+    activeGame.update(now, dt);
+  }
+
+  if (activeGame.getScore() >= roundSettings.targetScore) finishRound(true, now);
+}
+
+function finishRound(won, now) {
+  if (screen !== "playing") return;
+  roundWon = won;
+  roundEndedAt = now;
+  screen = "result";
+  clearInput();
+  if (typeof activeGame.finish === "function") activeGame.finish(won);
+}
+
+function remainingSeconds(now) {
+  const clockTime = roundEndedAt === null ? now : roundEndedAt;
+  return Math.max(0, Math.ceil(
+    (roundSettings.durationMs - (clockTime - roundStartedAt)) / 1000
+  ));
+}
+
+function drawGameHUD(now) {
+  const instructions = {
+    Tracing: "Follow the moving sword to slice fruit. Each fruit = +1 point.",
+    Pinching: "Use TWO fingers close together on fruit. Fruit +5; bomb -5.",
+    Tapping: "Shrimp: 3 taps (+3). Golden fish: 1 tap (+2)."
+  };
+  push();
+  noStroke();
+  fill("#fff2d0");
+  rect(0, 0, width, GAME_HUD_HEIGHT);
+  fill("#4b2814");
+  textSize(18);
+  textAlign(LEFT, CENTER);
+  text("Score: " + activeGame.getScore() + " / " + roundSettings.targetScore, 18, 23);
+  textAlign(RIGHT, CENTER);
+  text("Time: " + remainingSeconds(now) + " s", width - 18, 23);
+  menuButton("Home", 272, 7, 96, 31, 16);
+  textAlign(CENTER, CENTER);
+  textSize(14);
+  text(exercise + " | " + difficulty, width / 2, 47);
+  textSize(12);
+  text(instructions[exercise], width / 2, 63);
+  pop();
+}
+
+function drawResultScreen() {
+  push();
+  noStroke();
+  fill(0, 175);
+  rect(0, 0, width, height);
+  fill("#fff2d0");
+  rect(65, 80, 510, 326, 18);
+  textAlign(CENTER, CENTER);
+  fill(roundWon ? "#27643b" : "#a43328");
+  textSize(40);
+  text(roundWon ? "YOU WIN!" : "YOU LOSE", 320, 122);
+  fill("#4b2814");
+  textSize(20);
+  text(difficulty + " " + exercise, 320, 163);
+  text("Final score: " + activeGame.getScore() + " / " + roundSettings.targetScore, 320, 202);
+  textSize(16);
+  text(roundWon ? "Target reached with " + remainingSeconds(roundEndedAt) + " seconds left!"
+    : "Time ran out before the target.", 320, 239);
+  menuButton("Play Again", 220, 278, 200, 48, 22);
+  menuButton("Exercises", 220, 341, 200, 48, 22);
+  menuButton("Home", 270, 423, 100, 38, 18);
+  pop();
+}
+
+function clearInput() {
+  activeTouches.clear();
+  pointer = { x: -1000, y: -1000, active: false };
+}
+
+function initInput(canvas) {
+  const element = canvas.elt;
+  element.style.touchAction = "none";
+  element.style.userSelect = "none";
+
+  // Convert displayed pixels to canvas coordinates, including CSS resizing.
+  function positionOf(event) {
+    const bounds = element.getBoundingClientRect();
+    return {
+      x: (event.clientX - bounds.left) * width / bounds.width,
+      y: (event.clientY - bounds.top) * height / bounds.height
+    };
+  }
+
+  element.addEventListener("pointerdown", event => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    event.preventDefault();
+    const position = positionOf(event);
+    pointer = { ...position, active: true };
+    if (event.pointerType === "touch") activeTouches.set(event.pointerId, position);
+    try { element.setPointerCapture(event.pointerId); } catch (error) { /* Optional browser feature. */ }
+
+    // A second finger should not activate another menu selection.
+    if (event.pointerType === "touch" && event.isPrimary === false && screen !== "playing") return;
+    handlePress(position.x, position.y);
+  });
+
+  element.addEventListener("pointermove", event => {
+    const position = positionOf(event);
+    pointer = { ...position, active: true };
+    if (event.pointerType === "touch" && activeTouches.has(event.pointerId)) {
+      activeTouches.set(event.pointerId, position);
+    }
+  });
+
+  function releasePointer(event) {
+    if (event.pointerType !== "touch") return; // A mouse can keep hovering.
+    activeTouches.delete(event.pointerId);
+    const otherTouch = activeTouches.values().next().value;
+    pointer = otherTouch ? { ...otherTouch, active: true }
+      : { x: -1000, y: -1000, active: false };
+  }
+
+  element.addEventListener("pointerup", releasePointer);
+  element.addEventListener("lostpointercapture", releasePointer);
+  element.addEventListener("pointercancel", event => {
+    releasePointer(event);
+    if (event.pointerType !== "touch") pointer.active = false;
+  });
+  element.addEventListener("pointerleave", event => {
+    if (event.pointerType !== "touch") pointer.active = false;
+  });
+  element.addEventListener("contextmenu", event => event.preventDefault());
+  window.addEventListener("blur", clearInput);
+}
+
+// ORIGINAL EXERCISE MODULE.
+const pinchingGame = (() => {
+  const fruits = ["🍎", "🍌", "🍉", "🍓", "🥕", "🌶️", "🥦"];
+  let x, y;
+  let currentItem;
+  let itemType;
+  let points = 0;
+  let settings;
+  let gameStartTime = 0;
+  let active = false;
+  let exploded = false;
+  let explosionTime = 0;
+  let spawnTime = 0;
+  let particles = [];
+  let screenShake = 0;
+  let pinchCooldownUntil = 0;
+  let oscillator;
+
+  function start(roundSettings, now) {
+    settings = roundSettings;
+    gameStartTime = now;
+    points = 0;
+    active = true;
+    exploded = false;
+    explosionTime = 0;
+    pinchCooldownUntil = 0;
+    particles = [];
+    screenShake = 0;
+    spawnObject(now);
+  }
+
+  function update(now, dt, touchPoints) {
+    if (
+      !active || dt <= 0 || points >= settings.targetScore ||
+      now - gameStartTime >= settings.durationMs
+    ) {
+      return;
+    }
+
+    if (exploded && now - explosionTime > 600) {
+      spawnObject(now);
+    } else if (!exploded && now - spawnTime > 5000) {
+      spawnObject(now);
+    }
+
+    checkPinch(now, touchPoints);
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      particles[i].update();
+      if (particles[i].life <= 0) {
+        particles.splice(i, 1);
+      }
+    }
+  }
+
+  function draw() {
+    push();
+    textAlign(CENTER, CENTER);
+    noStroke();
+    fill(255);
+
+    // Keep the original shake on the exercise artwork; menus stay readable.
+    if (screenShake > 0) {
+      translate(
+        random(-screenShake, screenShake),
+        random(-screenShake, screenShake)
+      );
+      screenShake *= 0.9;
+    }
+
+    textSize(itemType === "bomb" ? 75 + sin(frameCount * 0.15) * 10 : 70);
+    text(exploded ? "💥" : currentItem, x, y);
+
+    for (const particle of particles) {
+      particle.show();
+    }
+    pop();
+  }
+
+  function spawnObject(now) {
+    x = random(80, width - 80);
+    y = random(120, height - 80);
+
+    if (random(100) < 20) {
+      currentItem = "💣";
+      itemType = "bomb";
+    } else {
+      currentItem = random(fruits);
+      itemType = "fruit";
+    }
+
+    exploded = false;
+    spawnTime = now;
+  }
+
+  function checkPinch(now, touchPoints) {
+    if (exploded || now < pinchCooldownUntil || touchPoints.length < 2) {
+      return;
+    }
+
+    const finger1 = touchPoints[0];
+    const finger2 = touchPoints[1];
+    const pinchDistance = dist(finger1.x, finger1.y, finger2.x, finger2.y);
+    const centerX = (finger1.x + finger2.x) / 2;
+    const centerY = (finger1.y + finger2.y) / 2;
+    const overObject = dist(centerX, centerY, x, y) < 60;
+
+    if (overObject && pinchDistance < 80) {
+      // Timestamp replaces the old setTimeout, so retries reset it cleanly.
+      pinchCooldownUntil = now + 400;
+
+      if (itemType === "bomb") {
+        points = max(0, points - 5);
+        playTone(100, 0.5, 0.35);
+      } else {
+        points += 5;
+        playTone(300, 0.4, 0.25);
+      }
+
+      createExplosion();
+      screenShake = 12;
+      exploded = true;
+      explosionTime = now;
+    }
+  }
+
+  function createExplosion() {
+    particles = [];
+    for (let i = 0; i < 40; i++) {
+      particles.push(new Particle(x, y));
+    }
+  }
+
+  class Particle {
+    constructor(x, y) {
+      this.x = x;
+      this.y = y;
+      this.vx = random(-6, 6);
+      this.vy = random(-6, 6);
+      this.life = 255;
+      this.size = random(6, 14);
+    }
+
+    update() {
+      this.x += this.vx;
+      this.y += this.vy;
+      this.life -= 6;
+    }
+
+    show() {
+      noStroke();
+      fill(255, random(120, 255), 0, this.life);
+      circle(this.x, this.y, this.size);
+    }
+  }
+
+  // Call from a real button/touch event. Missing sound support is harmless.
+  function unlockAudio() {
+    try {
+      if (typeof userStartAudio === "function") {
+        const result = userStartAudio();
+        if (result && typeof result.catch === "function") {
+          result.catch(() => {});
+        }
+      }
+
+      if (
+        !oscillator && typeof p5 !== "undefined" &&
+        typeof p5.Oscillator === "function"
+      ) {
+        oscillator = new p5.Oscillator();
+        oscillator.start();
+        oscillator.amp(0);
+      }
+    } catch (error) {
+      // The exercise can still run if audio is blocked by the browser.
+    }
+  }
+
+  function playTone(frequency, volume, fadeDuration) {
+    if (!oscillator) {
+      return;
+    }
+    try {
+      oscillator.freq(frequency);
+      oscillator.amp(volume, 0.05);
+      oscillator.amp(0, fadeDuration);
+    } catch (error) {
+      // Sound must never interrupt scoring or the shared screens.
+    }
+  }
+
+  function finish(won) {
+    if (!active) {
+      return;
+    }
+    active = false;
+    playTone(won ? 700 : 80, 0.5, won ? 0.4 : 0.6);
+  }
+
+  return { start, update, draw, getScore: () => points, finish, unlockAudio };
+})();
+
+const activeGame = pinchingGame;
+
+// YOUR WOOD BACKGROUND.
+function makeWood() {
+  const wood = createGraphics(width, height);
+
+  for (let y = 0; y < height; y += 80) {
+    wood.noStroke();
+    wood.fill(y % 160 === 0 ? "#b77b49" : "#a76b3c");
+    wood.rect(0, y, width, 80);
+
+    wood.noFill();
+    wood.stroke(105, 57, 25, 85);
+    wood.strokeWeight(1);
+
+    for (let grainY = 10; grainY < 80; grainY += 10) {
+      wood.beginShape();
+
+      for (let x = 0; x <= width; x += 10) {
+        const wave =
+          sin(x * 0.02 + grainY + y) * 3;
+
+        wood.vertex(x, y + grainY + wave);
+      }
+
+      wood.endShape();
+    }
+
+    wood.ellipse(140 + (y % 160), y + 40, 46, 12);
+    wood.ellipse(140 + (y % 160), y + 40, 26, 6);
+
+    wood.stroke("#6e4225");
+    wood.strokeWeight(3);
+    wood.line(0, y, width, y);
+  }
+
+  return wood;
+}
+  </script>
+</body>
+</html>

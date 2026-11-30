@@ -1,18 +1,154 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Exercise Game — Main Menu</title>
+  <!-- Run with VS Code Live Preview. Keep all FOUR HTML files in this folder. -->
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+      background: #382518; font-family: Arial, sans-serif; }
+    #game { position: relative; width: min(640px, 100vw); aspect-ratio: 4 / 3; }
+    canvas { display: block; width: 100% !important; height: 100% !important; }
+    noscript { color: #fff2d0; }
 
-    <title>Sketch</title>
+    #game canvas { position: absolute; inset: 0; z-index: 0; }
+    .menu { position: absolute; inset: 0; z-index: 1; text-align: center; color: #004225; }
+    .menu[hidden] { display: none; }
+    h1, h2 { position: absolute; top: 18%; left: 0; width: 100%; margin: 0;
+      font-size: clamp(20px, 5vw, 32px); font-weight: normal; }
+    h1 { top: 20%; font-size: clamp(22px, 5.6vw, 36px); }
+    button, .exercise-link { color: #004225; background: #08A04B; border: 2px solid #000;
+      font-family: inherit; font-size: clamp(16px, 3.75vw, 24px); border-radius: 15px;
+      cursor: pointer; text-decoration: none; display: grid; place-items: center; }
+    button:focus-visible, a:focus-visible { outline: 3px solid #fff2d0; outline-offset: 3px; }
+    button:hover, .exercise-link:hover { background: #19b95d; }
+    .start { position: absolute; left: 35.9375%; top: 39.5833%; width: 28.125%; height: 20.8333%;
+      border-radius: 50%; font-size: clamp(20px, 5vw, 32px); }
+    .small { position: absolute; top: 4.1667%; width: 15.625%; height: 9.375%; }
+    .home { left: 3.125%; } .back { right: 3.125%; }
+    .choices { position: absolute; left: 34.375%; top: 35.4167%; width: 31.25%;
+      height: 45.8333%; display: flex; flex-direction: column; justify-content: space-between; }
+    .choices > * { width: 100%; height: 27.2727%; flex-shrink: 0; }
+    #exercises .choices { top: 33.3333%; }
+    .caption { position: absolute; top: 86%; left: 0; width: 100%; margin: 0;
+      font-size: clamp(13px, 2.8vw, 18px); }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/p5@1.10.0/lib/p5.min.js"></script>
+</head>
+<body>
+  <main id="game" aria-label="Exercise Game">
+    <section id="home" class="menu">
+      <h1>Exercise Game</h1>
+      <button id="start-button" class="start">Start</button>
+    </section>
+    <section id="difficulty" class="menu" hidden>
+      <button id="difficulty-home" class="small home">Home</button>
+      <h2>Choose a Difficulty</h2>
+      <div class="choices">
+        <button id="easy-button">Easy</button>
+        <button id="medium-button">Medium</button>
+        <button id="hard-button">Hard</button>
+      </div>
+    </section>
+    <section id="exercises" class="menu" hidden>
+      <button id="exercises-home" class="small home">Home</button>
+      <button id="exercises-back" class="small back">Back</button>
+      <h2 id="exercise-heading">Easy Exercises</h2>
+      <nav class="choices" aria-label="Choose an exercise">
+        <a id="tracing-link" class="exercise-link" href="tracing.html?difficulty=Easy">Tracing</a>
+        <a id="pinching-link" class="exercise-link" href="pinching.html?difficulty=Easy">Pinching</a>
+        <a id="tapping-link" class="exercise-link" href="tapping.html?difficulty=Easy">Tapping</a>
+      </nav>
+      <p class="caption">Choose an exercise to start</p>
+    </section>
+  </main>
+  <noscript>Enable JavaScript to play Exercise Game.</noscript>
+  <!-- This page contains its own JavaScript. No separate .js files are needed. -->
+  <script>
+// Main menu only. Each exercise link opens a DIFFERENT HTML file.
+let woodBackground;
+let difficulty = "Easy";
 
-    <link rel="stylesheet" type="text/css" href="style.css">
+function setup() {
+  const canvas = createCanvas(640, 480);
+  canvas.parent("game");
+  woodBackground = makeWood();
+}
 
-    <script src="libraries/p5.min.js"></script>
-    <script src="libraries/p5.sound.min.js"></script>
-  </head>
+function draw() {
+  image(woodBackground, 0, 0);
+}
 
-  <body>
-    <script src="sketch.js"></script>
-  </body>
+function showMenu(name) {
+  for (const id of ["home", "difficulty", "exercises"]) {
+    document.getElementById(id).hidden = id !== name;
+  }
+}
+
+function chooseDifficulty(name) {
+  difficulty = name;
+  document.getElementById("exercise-heading").textContent = difficulty + " Exercises";
+  document.getElementById("tracing-link").href = "tracing.html?difficulty=" + difficulty;
+  document.getElementById("pinching-link").href = "pinching.html?difficulty=" + difficulty;
+  document.getElementById("tapping-link").href = "tapping.html?difficulty=" + difficulty;
+  showMenu("exercises");
+}
+
+document.getElementById("start-button").addEventListener("click", () => showMenu("difficulty"));
+document.getElementById("difficulty-home").addEventListener("click", () => showMenu("home"));
+document.getElementById("exercises-home").addEventListener("click", () => showMenu("home"));
+document.getElementById("exercises-back").addEventListener("click", () => showMenu("difficulty"));
+for (const level of ["Easy", "Medium", "Hard"]) {
+  document.getElementById(level.toLowerCase() + "-button")
+    .addEventListener("click", () => chooseDifficulty(level));
+}
+
+// The Exercises return button preserves the chosen difficulty.
+const query = new URLSearchParams(window.location.search);
+if (query.get("menu") === "exercises" && ["Easy", "Medium", "Hard"].includes(query.get("difficulty"))) {
+  chooseDifficulty(query.get("difficulty"));
+} else {
+  showMenu("home");
+}
+
+
+function makeWood() {
+  const wood = createGraphics(width, height);
+
+  for (let y = 0; y < height; y += 80) {
+    wood.noStroke();
+    wood.fill(y % 160 === 0 ? "#b77b49" : "#a76b3c");
+    wood.rect(0, y, width, 80);
+
+    wood.noFill();
+    wood.stroke(105, 57, 25, 85);
+    wood.strokeWeight(1);
+
+    for (let grainY = 10; grainY < 80; grainY += 10) {
+      wood.beginShape();
+
+      for (let x = 0; x <= width; x += 10) {
+        const wave =
+          sin(x * 0.02 + grainY + y) * 3;
+
+        wood.vertex(x, y + grainY + wave);
+      }
+
+      wood.endShape();
+    }
+
+    wood.ellipse(140 + (y % 160), y + 40, 46, 12);
+    wood.ellipse(140 + (y % 160), y + 40, 26, 6);
+
+    wood.stroke("#6e4225");
+    wood.strokeWeight(3);
+    wood.line(0, y, width, y);
+  }
+
+  return wood;
+}
+  </script>
+</body>
 </html>

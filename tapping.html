@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tapping — Exercise Game</title>
+  <!-- Run with VS Code Live Preview. Keep all FOUR HTML files in this folder. -->
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+      background: #382518; font-family: Arial, sans-serif; }
+    #game { position: relative; width: min(640px, 100vw); aspect-ratio: 4 / 3; }
+    canvas { display: block; width: 100% !important; height: 100% !important; }
+    noscript { color: #fff2d0; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/p5@1.10.0/lib/p5.min.js"></script>
+</head>
+<body>
+  <main id="game" aria-label="Tapping exercise"></main>
+  <noscript>Enable JavaScript to play Exercise Game.</noscript>
+  <!-- This page contains its own JavaScript. No separate .js files are needed. -->
+  <script>
+// 1000 ms = 1 second. The respawn delay starts when the old icon disappears.
+const EXERCISE_NAME = "Tapping";
+const LEVEL_SETTINGS = {
+  "Easy": {
+    "targetScore": 100,
+    "durationMs": 150000,
+    "minRespawnMs": 600,
+    "maxRespawnMs": 1600,
+    "shrimpTaps": 3
+  },
+  "Medium": {
+    "targetScore": 40,
+    "durationMs": 45000,
+    "minRespawnMs": 450,
+    "maxRespawnMs": 1250,
+    "shrimpTaps": 3
+  },
+  "Hard": {
+    "targetScore": 44,
+    "durationMs": 40000,
+    "minRespawnMs": 300,
+    "maxRespawnMs": 900,
+    "shrimpTaps": 4
+  }
+};
+
+// This file becomes an inline script in ONE exercise's HTML page.
+// EXERCISE_NAME, LEVEL_SETTINGS, and activeGame are set by the page builder.
+const GAME_HUD_HEIGHT = 70;
+let woodBackground;
+let screen = "ready";
+let difficulty = "Easy";
+let exercise = EXERCISE_NAME;
+let roundSettings;
+let roundStartedAt = 0;
+let roundEndedAt = null;
+let previousFrameAt = 0;
+let roundWon = false;
+let pointer = { x: -1000, y: -1000, active: false };
+const activeTouches = new Map();
+
+function setup() {
+  const canvas = createCanvas(640, 480);
+  canvas.parent("game");
+  textFont("Arial");
+  textAlign(CENTER, CENTER);
+  woodBackground = makeWood();
+
+  const requested = new URLSearchParams(window.location.search).get("difficulty");
+  if (Object.prototype.hasOwnProperty.call(LEVEL_SETTINGS, requested)) {
+    difficulty = requested;
+  }
+  roundSettings = LEVEL_SETTINGS[difficulty];
+  initInput(canvas);
+  window.addEventListener("pagehide", clearInput);
+}
+
+function draw() {
+  image(woodBackground, 0, 0);
+  if (screen === "ready") {
+    drawReadyScreen();
+    return;
+  }
+
+  const now = millis();
+  if (screen === "playing") updateRound(now);
+  if (screen === "playing") activeGame.draw();
+  drawGameHUD(now);
+  if (screen === "result") drawResultScreen();
+}
+
+function drawReadyScreen() {
+  const titles = { Tracing: "TRACING", Pinching: "PINCH BLAST", Tapping: "FOOD TAPPING" };
+  const rules = {
+    Tracing: ["Follow the moving sword with your pointer.", "Slice fruit to earn 1 point each."],
+    Pinching: ["Use TWO fingers to pinch fruit.", "Fruit: +5 points. Bomb: -5 points."],
+    Tapping: ["Shrimp: " + roundSettings.shrimpTaps + " taps for 3 points.", "Golden fish: 1 tap for 2 points."]
+  };
+  push();
+  menuButton("Home", 20, 20, 100, 45, 20);
+  noStroke();
+  fill("#004225");
+  textAlign(CENTER, CENTER);
+  textSize(36);
+  text(titles[exercise], 320, 110);
+  textSize(20);
+  text(rules[exercise][0], 320, 183);
+  text(rules[exercise][1], 320, 218);
+  textSize(19);
+  text(difficulty + ": " + roundSettings.targetScore + " points in " +
+    roundSettings.durationMs / 1000 + " seconds", 320, 280);
+  menuButton("Start", 220, 330, 200, 60);
+  pop();
+}
+
+// The timer starts on this page's Start button, not during navigation.
+function startExercise() {
+  roundSettings = LEVEL_SETTINGS[difficulty];
+  roundStartedAt = millis();
+  previousFrameAt = roundStartedAt;
+  roundEndedAt = null;
+  roundWon = false;
+  clearInput();
+  if (typeof activeGame.unlockAudio === "function") activeGame.unlockAudio();
+  activeGame.start(roundSettings, roundStartedAt);
+  screen = "playing";
+}
+
+function goHome() {
+  clearInput();
+  window.location.assign("index.html");
+}
+
+function goToExercises() {
+  clearInput();
+  window.location.assign("index.html?menu=exercises&difficulty=" + encodeURIComponent(difficulty));
+}
+
+function handlePress(x, y) {
+  if (screen === "ready") {
+    if (insideButton(x, y, 20, 20, 100, 45)) goHome();
+    else if (insideButton(x, y, 220, 330, 200, 60)) startExercise();
+  } else if (screen === "playing") {
+    if (insideButton(x, y, 272, 7, 96, 31)) {
+      goHome();
+      return;
+    }
+    const now = millis();
+    if (now - roundStartedAt >= roundSettings.durationMs) {
+      finishRound(false, roundStartedAt + roundSettings.durationMs);
+      return;
+    }
+    if (exercise === "Tapping") {
+      activeGame.tap(x, y, now);
+      if (activeGame.getScore() >= roundSettings.targetScore) finishRound(true, now);
+    }
+  } else if (screen === "result") {
+    if (insideButton(x, y, 220, 278, 200, 48)) startExercise();
+    else if (insideButton(x, y, 220, 341, 200, 48)) goToExercises();
+    else if (insideButton(x, y, 270, 423, 100, 38)) goHome();
+  }
+}
+
+
+// SHARED TIMER, RESULT SCREEN, AND POINTER HELPERS.
+function menuButton(label, x, y, w, h, fontSize = 24) {
+  push();
+  fill("#08A04B");
+  stroke(0);
+  strokeWeight(2);
+  rect(x, y, w, h, 15);
+  fill("#004225");
+  noStroke();
+  textSize(fontSize);
+  textAlign(CENTER, CENTER);
+  text(label, x + w / 2, y + h / 2);
+  pop();
+}
+
+function insideButton(px, py, x, y, w, h) {
+  return px >= x && px <= x + w && py >= y && py <= y + h;
+}
+
+function updateRound(now) {
+  // Check the deadline BEFORE input can award any more points.
+  if (now - roundStartedAt >= roundSettings.durationMs) {
+    finishRound(false, roundStartedAt + roundSettings.durationMs);
+    return;
+  }
+
+  const dt = Math.max(0, now - previousFrameAt);
+  previousFrameAt = now;
+
+  if (exercise === "Tracing") {
+    activeGame.update(now, dt, pointer);
+  } else if (exercise === "Pinching") {
+    activeGame.update(now, dt, Array.from(activeTouches.values()));
+  } else {
+    activeGame.update(now, dt);
+  }
+
+  if (activeGame.getScore() >= roundSettings.targetScore) finishRound(true, now);
+}
+
+function finishRound(won, now) {
+  if (screen !== "playing") return;
+  roundWon = won;
+  roundEndedAt = now;
+  screen = "result";
+  clearInput();
+  if (typeof activeGame.finish === "function") activeGame.finish(won);
+}
+
+function remainingSeconds(now) {
+  const clockTime = roundEndedAt === null ? now : roundEndedAt;
+  return Math.max(0, Math.ceil(
+    (roundSettings.durationMs - (clockTime - roundStartedAt)) / 1000
+  ));
+}
+
+function drawGameHUD(now) {
+  const instructions = {
+    Tracing: "Follow the moving sword to slice fruit. Each fruit = +1 point.",
+    Pinching: "Use TWO fingers close together on fruit. Fruit +5; bomb -5.",
+    Tapping: "Shrimp: " + roundSettings.shrimpTaps + " taps (+3). Golden fish: 1 tap (+2)."
+  };
+  push();
+  noStroke();
+  fill("#fff2d0");
+  rect(0, 0, width, GAME_HUD_HEIGHT);
+  fill("#4b2814");
+  textSize(18);
+  textAlign(LEFT, CENTER);
+  text("Score: " + activeGame.getScore() + " / " + roundSettings.targetScore, 18, 23);
+  textAlign(RIGHT, CENTER);
+  text("Time: " + remainingSeconds(now) + " s", width - 18, 23);
+  menuButton("Home", 272, 7, 96, 31, 16);
+  textAlign(CENTER, CENTER);
+  textSize(14);
+  text(exercise + " | " + difficulty, width / 2, 47);
+  textSize(12);
+  text(instructions[exercise], width / 2, 63);
+  pop();
+}
+
+function drawResultScreen() {
+  push();
+  noStroke();
+  fill(0, 175);
+  rect(0, 0, width, height);
+  fill("#fff2d0");
+  rect(65, 80, 510, 326, 18);
+  textAlign(CENTER, CENTER);
+  fill(roundWon ? "#27643b" : "#a43328");
+  textSize(40);
+  text(roundWon ? "YOU WIN!" : "YOU LOSE", 320, 122);
+  fill("#4b2814");
+  textSize(20);
+  text(difficulty + " " + exercise, 320, 163);
+  text("Final score: " + activeGame.getScore() + " / " + roundSettings.targetScore, 320, 202);
+  textSize(16);
+  text(roundWon ? "Target reached with " + remainingSeconds(roundEndedAt) + " seconds left!"
+    : "Time ran out before the target.", 320, 239);
+  menuButton("Play Again", 220, 278, 200, 48, 22);
+  menuButton("Exercises", 220, 341, 200, 48, 22);
+  menuButton("Home", 270, 423, 100, 38, 18);
+  pop();
+}
+
+function clearInput() {
+  activeTouches.clear();
+  pointer = { x: -1000, y: -1000, active: false };
+}
+
+function initInput(canvas) {
+  const element = canvas.elt;
+  element.style.touchAction = "none";
+  element.style.userSelect = "none";
+
+  // Convert displayed pixels to canvas coordinates, including CSS resizing.
+  function positionOf(event) {
+    const bounds = element.getBoundingClientRect();
+    return {
+      x: (event.clientX - bounds.left) * width / bounds.width,
+      y: (event.clientY - bounds.top) * height / bounds.height
+    };
+  }
+
+  element.addEventListener("pointerdown", event => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    event.preventDefault();
+    const position = positionOf(event);
+    pointer = { ...position, active: true };
+    if (event.pointerType === "touch") activeTouches.set(event.pointerId, position);
+    try { element.setPointerCapture(event.pointerId); } catch (error) { /* Optional browser feature. */ }
+
+    // A second finger should not activate another menu selection.
+    if (event.pointerType === "touch" && event.isPrimary === false && screen !== "playing") return;
+    handlePress(position.x, position.y);
+  });
+
+  element.addEventListener("pointermove", event => {
+    const position = positionOf(event);
+    pointer = { ...position, active: true };
+    if (event.pointerType === "touch" && activeTouches.has(event.pointerId)) {
+      activeTouches.set(event.pointerId, position);
+    }
+  });
+
+  function releasePointer(event) {
+    if (event.pointerType !== "touch") return; // A mouse can keep hovering.
+    activeTouches.delete(event.pointerId);
+    const otherTouch = activeTouches.values().next().value;
+    pointer = otherTouch ? { ...otherTouch, active: true }
+      : { x: -1000, y: -1000, active: false };
+  }
+
+  element.addEventListener("pointerup", releasePointer);
+  element.addEventListener("lostpointercapture", releasePointer);
+  element.addEventListener("pointercancel", event => {
+    releasePointer(event);
+    if (event.pointerType !== "touch") pointer.active = false;
+  });
+  element.addEventListener("pointerleave", event => {
+    if (event.pointerType !== "touch") pointer.active = false;
+  });
+  element.addEventListener("contextmenu", event => event.preventDefault());
+  window.addEventListener("blur", clearInput);
+}
+
+// ORIGINAL EXERCISE MODULE.
+const tappingGame = (() => {
+  const ICON_RADIUS = 44;
+  const LABEL_WIDTH = 140;
+  const LABEL_GAP = 12;
+  const EDGE_MARGIN = 20;
+  const ICON_LIFETIME = 1800;
+  const CUT_TIME = 400;
+
+  let currentIcon = null;
+  let nextIconAt = 0;
+  let score = 0;
+  let soundContext;
+  let settings;
+  let startedAt = 0;
+
+  function start(newSettings, now) {
+    settings = newSettings;
+    startedAt = now;
+    currentIcon = null;
+    nextIconAt = now;
+    score = 0;
+    spawnIcon(now);
+  }
+
+  function update(now, dt) {
+    if (now - startedAt >= settings.durationMs || score >= settings.targetScore) return;
+    if (!currentIcon && now >= nextIconAt) spawnIcon(now);
+    if (!currentIcon) return;
+    if (currentIcon.cutAt !== null) {
+      if (now - currentIcon.cutAt >= CUT_TIME) removeIcon(now);
+    } else if (now >= currentIcon.expiresAt) {
+      removeIcon(now);
+    }
+  }
+
+  function draw() {
+    if (!currentIcon) return;
+    if (currentIcon.cutAt !== null) drawCutIcon(currentIcon);
+    else drawIcon(currentIcon);
+  }
+
+  function spawnIcon(now) {
+    const isShrimp = random() < 0.5;
+    currentIcon = {
+      type: isShrimp ? "shrimp" : "goldenFish",
+      name: isShrimp ? "Shrimp" : "Golden fish",
+      tapsLeft: isShrimp ? settings.shrimpTaps : 1,
+      x: random(EDGE_MARGIN + ICON_RADIUS,
+        width - EDGE_MARGIN - ICON_RADIUS - LABEL_GAP - LABEL_WIDTH),
+      y: random(EDGE_MARGIN + ICON_RADIUS + GAME_HUD_HEIGHT,
+        height - EDGE_MARGIN - ICON_RADIUS),
+      expiresAt: now + ICON_LIFETIME,
+      cutAt: null
+    };
+  }
+
+  function tap(x, y, now) {
+    if (now - startedAt >= settings.durationMs || score >= settings.targetScore) return;
+    if (!currentIcon || currentIcon.cutAt !== null || now >= currentIcon.expiresAt) return;
+    if (dist(x, y, currentIcon.x, currentIcon.y) > ICON_RADIUS) return;
+
+    currentIcon.tapsLeft -= 1;
+    if (currentIcon.tapsLeft === 0) {
+      score += currentIcon.type === "shrimp" ? 3 : 2;
+      currentIcon.cutAt = now;
+      playCrackSound();
+    }
+  }
+
+  function removeIcon(now) {
+    currentIcon = null;
+    nextIconAt = now + random(settings.minRespawnMs, settings.maxRespawnMs);
+  }
+
+  // Keep the original cracking noise; unavailable audio never stops play.
+  function playCrackSound() {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      if (!soundContext) soundContext = new AudioContextClass();
+      if (soundContext.state === "suspended") {
+        const resumed = soundContext.resume();
+        if (resumed && typeof resumed.catch === "function") resumed.catch(() => {});
+      }
+      const duration = 0.08;
+      const sampleCount = floor(soundContext.sampleRate * duration);
+      const buffer = soundContext.createBuffer(1, sampleCount, soundContext.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        data[i] = random(-1, 1) * (1 - i / data.length);
+      }
+      const source = soundContext.createBufferSource();
+      const volume = soundContext.createGain();
+      source.buffer = buffer;
+      volume.gain.value = 0.12;
+      source.connect(volume);
+      volume.connect(soundContext.destination);
+      source.start();
+    } catch (error) {
+      // Sound is optional; the original scoring and animation still work.
+    }
+  }
+
+  // DRAWing THE TWO CUT HALVES
+
+  function drawCutIcon(icon) {
+    const progress = min(
+      1,
+      (millis() - icon.cutAt) / CUT_TIME
+    );
+
+    const movement = progress * 28;
+
+    drawHalf(icon, "left", movement);
+    drawHalf(icon, "right", movement);
+  }
+
+  // Drawing ONE HALF OF THE FOOD
+  function drawHalf(icon, side, movement) {
+    push();
+
+    const direction = side === "left" ? -1 : 1;
+
+    translate(
+      icon.x + direction * movement,
+      icon.y + movement / 3
+    );
+
+    //  SHOW THE CORRECT HALF
+    drawingContext.beginPath();
+
+    if (side === "left") {
+      drawingContext.rect(
+        -ICON_RADIUS,
+        -ICON_RADIUS,
+        ICON_RADIUS,
+        ICON_RADIUS * 2
+      );
+    } else {
+      drawingContext.rect(
+        0,
+        -ICON_RADIUS,
+        ICON_RADIUS,
+        ICON_RADIUS * 2
+      );
+    }
+
+    drawingContext.clip();
+
+    noStroke();
+    fill("#fff2d0");
+    circle(0, 0, ICON_RADIUS * 2);
+
+    drawFoodArtwork(icon.type, 0, 0);
+
+    pop();
+  }
+
+
+  // DRAW THE ICON AND ITS TAP LABEL
+  function drawIcon(icon) {
+    push();
+
+    noStroke();
+    fill("#fff2d0");
+    circle(icon.x, icon.y, ICON_RADIUS * 2);
+
+    drawFoodArtwork(icon.type, icon.x, icon.y);
+
+    const labelX =
+      icon.x + ICON_RADIUS + LABEL_GAP;
+
+    rect(labelX, icon.y - 26, LABEL_WIDTH, 52, 10);
+
+    fill("#4b2814");
+    textAlign(CENTER, CENTER);
+    textSize(15);
+
+    text(
+      icon.name,
+      labelX + LABEL_WIDTH / 2,
+      icon.y - 10
+    );
+
+    const label =
+      icon.tapsLeft === 1
+        ? "1 tap left"
+        : icon.tapsLeft + " taps left";
+
+    text(
+      label,
+      labelX + LABEL_WIDTH / 2,
+      icon.y + 11
+    );
+
+    pop();
+  }
+
+  // DRAW THE SHRIMP OR GOLDEN FISH
+  function drawFoodArtwork(type, x, y) {
+    push();
+    translate(x, y);
+
+    if (type === "shrimp") {
+      // Curled body.
+      noFill();
+
+      stroke("#d96542");
+      strokeWeight(20);
+      arc(-4, 2, 45, 46, -PI * 0.8, PI * 0.6);
+
+      stroke("#ffb08a");
+      strokeWeight(14);
+      arc(-4, 2, 45, 46, -PI * 0.8, PI * 0.6);
+
+      // Tail.
+      noStroke();
+      fill("#ed7957");
+      triangle(-11, 22, -29, 25, -24, 37);
+      triangle(-11, 22, -5, 39, 2, 28);
+
+      // Head and eye.
+      fill("#ffb08a");
+      ellipse(-21, -14, 26, 22);
+
+      fill("#382518");
+      circle(-26, -18, 5);
+
+      // Antennae.
+      noFill();
+      stroke("#b74f30");
+      strokeWeight(2);
+
+      bezier(-29, -17, -42, -32, -22, -42, -5, -35);
+      bezier(-29, -13, -42, -20, -40, -32, -28, -35);
+    } else {
+      // Tail and fins.
+      noStroke();
+      fill("#e68b13");
+
+      triangle(18, 0, 40, -18, 40, 18);
+      triangle(-8, -12, 8, -28, 20, -12);
+      triangle(-5, 12, 10, 24, 21, 12);
+
+      // Golden body.
+      fill("#ffc52e");
+      ellipse(-3, 0, 62, 37);
+
+      // Highlight.
+      fill("#ffe58c");
+      ellipse(-9, -7, 34, 10);
+
+      // Side fin.
+      fill("#ef9f18");
+      ellipse(6, 6, 20, 13);
+
+      // Eye.
+      fill(255);
+      circle(-20, -6, 9);
+
+      fill("#382518");
+      circle(-21, -6, 4);
+
+      // Mouth.
+      stroke("#ae6913");
+      strokeWeight(2);
+      line(-32, 5, -27, 5);
+    }
+
+    pop();
+  }
+
+
+  return { start, update, draw, tap, getScore: () => score };
+})();
+
+const activeGame = tappingGame;
+
+// YOUR WOOD BACKGROUND.
+function makeWood() {
+  const wood = createGraphics(width, height);
+
+  for (let y = 0; y < height; y += 80) {
+    wood.noStroke();
+    wood.fill(y % 160 === 0 ? "#b77b49" : "#a76b3c");
+    wood.rect(0, y, width, 80);
+
+    wood.noFill();
+    wood.stroke(105, 57, 25, 85);
+    wood.strokeWeight(1);
+
+    for (let grainY = 10; grainY < 80; grainY += 10) {
+      wood.beginShape();
+
+      for (let x = 0; x <= width; x += 10) {
+        const wave =
+          sin(x * 0.02 + grainY + y) * 3;
+
+        wood.vertex(x, y + grainY + wave);
+      }
+
+      wood.endShape();
+    }
+
+    wood.ellipse(140 + (y % 160), y + 40, 46, 12);
+    wood.ellipse(140 + (y % 160), y + 40, 26, 6);
+
+    wood.stroke("#6e4225");
+    wood.strokeWeight(3);
+    wood.line(0, y, width, y);
+  }
+
+  return wood;
+}
+  </script>
+</body>
+</html>
