@@ -4,7 +4,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tapping — Exercise Game</title>
-  <!-- Run with VS Code Live Preview. Keep all FOUR HTML files in this folder. -->
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; min-height: 100vh; display: grid; place-items: center;
@@ -18,9 +17,7 @@
 <body>
   <main id="game" aria-label="Tapping exercise"></main>
   <noscript>Enable JavaScript to play Exercise Game.</noscript>
-  <!-- This page contains its own JavaScript. No separate .js files are needed. -->
   <script>
-// 1000 ms = 1 second. The respawn delay starts when the old icon disappears.
 const EXERCISE_NAME = "Tapping";
 const LEVEL_SETTINGS = {
   "Easy": {
@@ -46,8 +43,6 @@ const LEVEL_SETTINGS = {
   }
 };
 
-// This file becomes an inline script in ONE exercise's HTML page.
-// EXERCISE_NAME, LEVEL_SETTINGS, and activeGame are set by the page builder.
 const GAME_HUD_HEIGHT = 70;
 let woodBackground;
 let screen = "ready";
@@ -115,7 +110,6 @@ function drawReadyScreen() {
   pop();
 }
 
-// The timer starts on this page's Start button, not during navigation.
 function startExercise() {
   roundSettings = LEVEL_SETTINGS[difficulty];
   roundStartedAt = millis();
@@ -164,7 +158,6 @@ function handlePress(x, y) {
 }
 
 
-// SHARED TIMER, RESULT SCREEN, AND POINTER HELPERS.
 function menuButton(label, x, y, w, h, fontSize = 24) {
   push();
   fill("#08A04B");
@@ -184,7 +177,6 @@ function insideButton(px, py, x, y, w, h) {
 }
 
 function updateRound(now) {
-  // Check the deadline BEFORE input can award any more points.
   if (now - roundStartedAt >= roundSettings.durationMs) {
     finishRound(false, roundStartedAt + roundSettings.durationMs);
     return;
@@ -279,7 +271,6 @@ function initInput(canvas) {
   element.style.touchAction = "none";
   element.style.userSelect = "none";
 
-  // Convert displayed pixels to canvas coordinates, including CSS resizing.
   function positionOf(event) {
     const bounds = element.getBoundingClientRect();
     return {
@@ -294,9 +285,8 @@ function initInput(canvas) {
     const position = positionOf(event);
     pointer = { ...position, active: true };
     if (event.pointerType === "touch") activeTouches.set(event.pointerId, position);
-    try { element.setPointerCapture(event.pointerId); } catch (error) { /* Optional browser feature. */ }
+    try { element.setPointerCapture(event.pointerId); } catch (error) {}
 
-    // A second finger should not activate another menu selection.
     if (event.pointerType === "touch" && event.isPrimary === false && screen !== "playing") return;
     handlePress(position.x, position.y);
   });
@@ -310,7 +300,7 @@ function initInput(canvas) {
   });
 
   function releasePointer(event) {
-    if (event.pointerType !== "touch") return; // A mouse can keep hovering.
+    if (event.pointerType !== "touch") return;
     activeTouches.delete(event.pointerId);
     const otherTouch = activeTouches.values().next().value;
     pointer = otherTouch ? { ...otherTouch, active: true }
@@ -330,7 +320,6 @@ function initInput(canvas) {
   window.addEventListener("blur", clearInput);
 }
 
-// ORIGINAL EXERCISE MODULE.
 const tappingGame = (() => {
   const ICON_RADIUS = 44;
   const LABEL_WIDTH = 140;
@@ -405,7 +394,6 @@ const tappingGame = (() => {
     nextIconAt = now + random(settings.minRespawnMs, settings.maxRespawnMs);
   }
 
-  // Keep the original cracking noise; unavailable audio never stops play.
   function playCrackSound() {
     try {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -430,11 +418,9 @@ const tappingGame = (() => {
       volume.connect(soundContext.destination);
       source.start();
     } catch (error) {
-      // Sound is optional; the original scoring and animation still work.
     }
   }
 
-  // DRAWing THE TWO CUT HALVES
 
   function drawCutIcon(icon) {
     const progress = min(
@@ -448,7 +434,6 @@ const tappingGame = (() => {
     drawHalf(icon, "right", movement);
   }
 
-  // Drawing ONE HALF OF THE FOOD
   function drawHalf(icon, side, movement) {
     push();
 
@@ -459,7 +444,6 @@ const tappingGame = (() => {
       icon.y + movement / 3
     );
 
-    //  SHOW THE CORRECT HALF
     drawingContext.beginPath();
 
     if (side === "left") {
@@ -490,7 +474,6 @@ const tappingGame = (() => {
   }
 
 
-  // DRAW THE ICON AND ITS TAP LABEL
   function drawIcon(icon) {
     push();
 
@@ -529,13 +512,11 @@ const tappingGame = (() => {
     pop();
   }
 
-  // DRAW THE SHRIMP OR GOLDEN FISH
   function drawFoodArtwork(type, x, y) {
     push();
     translate(x, y);
 
     if (type === "shrimp") {
-      // Curled body.
       noFill();
 
       stroke("#d96542");
@@ -546,20 +527,17 @@ const tappingGame = (() => {
       strokeWeight(14);
       arc(-4, 2, 45, 46, -PI * 0.8, PI * 0.6);
 
-      // Tail.
       noStroke();
       fill("#ed7957");
       triangle(-11, 22, -29, 25, -24, 37);
       triangle(-11, 22, -5, 39, 2, 28);
 
-      // Head and eye.
       fill("#ffb08a");
       ellipse(-21, -14, 26, 22);
 
       fill("#382518");
       circle(-26, -18, 5);
 
-      // Antennae.
       noFill();
       stroke("#b74f30");
       strokeWeight(2);
@@ -567,7 +545,6 @@ const tappingGame = (() => {
       bezier(-29, -17, -42, -32, -22, -42, -5, -35);
       bezier(-29, -13, -42, -20, -40, -32, -28, -35);
     } else {
-      // Tail and fins.
       noStroke();
       fill("#e68b13");
 
@@ -575,26 +552,21 @@ const tappingGame = (() => {
       triangle(-8, -12, 8, -28, 20, -12);
       triangle(-5, 12, 10, 24, 21, 12);
 
-      // Golden body.
       fill("#ffc52e");
       ellipse(-3, 0, 62, 37);
 
-      // Highlight.
       fill("#ffe58c");
       ellipse(-9, -7, 34, 10);
 
-      // Side fin.
       fill("#ef9f18");
       ellipse(6, 6, 20, 13);
 
-      // Eye.
       fill(255);
       circle(-20, -6, 9);
 
       fill("#382518");
       circle(-21, -6, 4);
 
-      // Mouth.
       stroke("#ae6913");
       strokeWeight(2);
       line(-32, 5, -27, 5);
@@ -609,7 +581,6 @@ const tappingGame = (() => {
 
 const activeGame = tappingGame;
 
-// YOUR WOOD BACKGROUND.
 function makeWood() {
   const wood = createGraphics(width, height);
 

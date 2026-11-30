@@ -4,7 +4,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tracing — Exercise Game</title>
-  <!-- Run with VS Code Live Preview. Keep all FOUR HTML files in this folder. -->
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; min-height: 100vh; display: grid; place-items: center;
@@ -18,9 +17,7 @@
 <body>
   <main id="game" aria-label="Tracing exercise"></main>
   <noscript>Enable JavaScript to play Exercise Game.</noscript>
-  <!-- This page contains its own JavaScript. No separate .js files are needed. -->
   <script>
-// 1000 ms = 1 second. A swordSpeed of 1 is the original speed.
 const EXERCISE_NAME = "Tracing";
 const LEVEL_SETTINGS = {
   "Easy": {
@@ -40,8 +37,6 @@ const LEVEL_SETTINGS = {
   }
 };
 
-// This file becomes an inline script in ONE exercise's HTML page.
-// EXERCISE_NAME, LEVEL_SETTINGS, and activeGame are set by the page builder.
 const GAME_HUD_HEIGHT = 70;
 let woodBackground;
 let screen = "ready";
@@ -109,7 +104,6 @@ function drawReadyScreen() {
   pop();
 }
 
-// The timer starts on this page's Start button, not during navigation.
 function startExercise() {
   roundSettings = LEVEL_SETTINGS[difficulty];
   roundStartedAt = millis();
@@ -158,7 +152,6 @@ function handlePress(x, y) {
 }
 
 
-// SHARED TIMER, RESULT SCREEN, AND POINTER HELPERS.
 function menuButton(label, x, y, w, h, fontSize = 24) {
   push();
   fill("#08A04B");
@@ -178,7 +171,6 @@ function insideButton(px, py, x, y, w, h) {
 }
 
 function updateRound(now) {
-  // Check the deadline BEFORE input can award any more points.
   if (now - roundStartedAt >= roundSettings.durationMs) {
     finishRound(false, roundStartedAt + roundSettings.durationMs);
     return;
@@ -273,7 +265,6 @@ function initInput(canvas) {
   element.style.touchAction = "none";
   element.style.userSelect = "none";
 
-  // Convert displayed pixels to canvas coordinates, including CSS resizing.
   function positionOf(event) {
     const bounds = element.getBoundingClientRect();
     return {
@@ -288,9 +279,8 @@ function initInput(canvas) {
     const position = positionOf(event);
     pointer = { ...position, active: true };
     if (event.pointerType === "touch") activeTouches.set(event.pointerId, position);
-    try { element.setPointerCapture(event.pointerId); } catch (error) { /* Optional browser feature. */ }
+    try { element.setPointerCapture(event.pointerId); } catch (error) {}
 
-    // A second finger should not activate another menu selection.
     if (event.pointerType === "touch" && event.isPrimary === false && screen !== "playing") return;
     handlePress(position.x, position.y);
   });
@@ -304,7 +294,7 @@ function initInput(canvas) {
   });
 
   function releasePointer(event) {
-    if (event.pointerType !== "touch") return; // A mouse can keep hovering.
+    if (event.pointerType !== "touch") return;
     activeTouches.delete(event.pointerId);
     const otherTouch = activeTouches.values().next().value;
     pointer = otherTouch ? { ...otherTouch, active: true }
@@ -324,7 +314,6 @@ function initInput(canvas) {
   window.addEventListener("blur", clearInput);
 }
 
-// ORIGINAL EXERCISE MODULE.
 const tracingGame = (() => {
   const fruits = ["🍎", "🍌", "🍇"];
   const initialSweepDuration = 12000;
@@ -507,7 +496,6 @@ const tracingGame = (() => {
       minimumSweepDuration,
       initialSweepDuration - scoreSpeedLevel * speedIncreasePerFruit
     );
-    // Cover the same path in less time at higher speeds.
     return normalSweepMs / settings.swordSpeed;
   }
 
@@ -580,7 +568,6 @@ const tracingGame = (() => {
 
 const activeGame = tracingGame;
 
-// YOUR WOOD BACKGROUND.
 function makeWood() {
   const wood = createGraphics(width, height);
 

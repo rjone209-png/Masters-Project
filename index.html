@@ -4,7 +4,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Exercise Game — Main Menu</title>
-  <!-- Run with VS Code Live Preview. Keep all FOUR HTML files in this folder. -->
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; min-height: 100vh; display: grid; place-items: center;
@@ -65,9 +64,7 @@
     </section>
   </main>
   <noscript>Enable JavaScript to play Exercise Game.</noscript>
-  <!-- This page contains its own JavaScript. No separate .js files are needed. -->
   <script>
-// Main menu only. Each exercise link opens a DIFFERENT HTML file.
 let woodBackground;
 let difficulty = "Easy";
 
@@ -105,7 +102,6 @@ for (const level of ["Easy", "Medium", "Hard"]) {
     .addEventListener("click", () => chooseDifficulty(level));
 }
 
-// The Exercises return button preserves the chosen difficulty.
 const query = new URLSearchParams(window.location.search);
 if (query.get("menu") === "exercises" && ["Easy", "Medium", "Hard"].includes(query.get("difficulty"))) {
   chooseDifficulty(query.get("difficulty"));
